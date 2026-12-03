@@ -10,7 +10,8 @@ var BANKS = [
   { id: 'ap', name: '🎯 APTIS C1', src: '/ken-ielts/aptis/tu-vung/data/units.js', kind: 'units', lang: 'en' },
   { id: 'pw', name: '🧭 IELTS Pathways', src: '/ken-ielts/pathways/data/units.js', kind: 'units', lang: 'en' },
   { id: 'gs', name: '🎒 Global Success 6–12', src: '/ken-ielts/school/data/units.js', kind: 'units', lang: 'en', gl: 'Lớp ' },
-  { id: 'ko', name: '🇰🇷 Tiếng Hàn TOPIK', src: '/ken-tienghan/data/words.js', kind: 'ko', lang: 'ko' }
+  { id: 'ko', name: '🇰🇷 Tiếng Hàn TOPIK', src: '/ken-tienghan/data/words.js', kind: 'ko', lang: 'ko' },
+  { id: 'zh', name: '🇨🇳 Tiếng Trung HSK', src: '/ken-tiengtrung/data/words.js', kind: 'zh', lang: 'zh' }
 ];
 var TYPES = [
   { id: 'mix', name: '🧩 Tổng hợp', d: 'Trắc nghiệm + Đúng/Sai + Ghép nối + Tự luận' },
@@ -33,7 +34,7 @@ function loadScript(src) { return new Promise(function (ok, no) { var s = docume
 function clean(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
 function loadBank(b) {
   if (CACHE[b.id]) return Promise.resolve(CACHE[b.id]);
-  var key = b.kind === 'units' ? 'UNITS' : b.kind === 'fr' ? 'FR' : b.kind === 'ko' ? 'KV' : 'WORDS';
+  var key = b.kind === 'units' ? 'UNITS' : b.kind === 'fr' ? 'FR' : b.kind === 'ko' ? 'KV' : b.kind === 'zh' ? 'ZH' : 'WORDS';
   var pre = window[key]; window[key] = undefined;
   return loadScript(b.src).then(function () {
     var D = window[key], groups = [];
@@ -67,6 +68,18 @@ function loadBank(b) {
       });
       var TP = window.KV_TOPICS || [];
       for (var t = 1; t < TP.length; t++) { var tw = D.filter(function (x) { return x.t === t; }); add('Chủ đề: ' + TP[t], tw.map(function (x) { var w = x.w.replace(/\d+$/, ''), ex = x.ex || ''; if (ex && ex.indexOf(w) > -1) ex = ex.replace(w, '{' + w + '}'); else ex = ''; return { w: w, vi: x.vi, pos: x.p, ex: ex, exv: x.exv || '', ipa: x.r || '' }; })); }
+    }
+    else if (b.kind === 'zh') {
+      var ZB = {}, BK = window.ZH_BOOK || [], ZT = window.ZH_TOPICS || [];
+      D.forEach(function (x) { ZB[x.i] = x; });
+      function zi(x) { var ex = x.ex || ''; if (ex && ex.indexOf(x.w) > -1) ex = ex.replace(x.w, '{' + x.w + '}'); else ex = ''; return { w: x.w, vi: x.vi, pos: x.pos || '', ex: ex, exv: x.exv || '', ipa: x.p || '', py: x.p || '' }; }
+      var INB = {}; BK.forEach(function (bk, k) { var ids = bk.ids.filter(function (i) { INB[i] = 1; return ZB[i]; }); add('HSK 1 · Bài ' + (k + 1) + ': ' + bk.t, ids.map(function (i) { return zi(ZB[i]); }), '1-' + (k + 1)); });
+      var LN = { 1: 'HSK 1 (bổ sung)', 2: 'HSK 2', 3: 'HSK 3', 4: 'HSK 4', 5: 'HSK 5', 6: 'HSK 6', 7: 'HSK 7–9' };
+      ['1', '2', '3', '4', '5', '6', '7'].forEach(function (lv) {
+        var ws = D.filter(function (x) { return x.lv === lv && !INB[x.i]; }), per = lv === '7' ? 200 : 100;
+        for (var i = 0; i < ws.length; i += per) add(LN[lv] + ' · phần ' + (i / per + 1) + ' (' + ws[i].w + ' → ' + ws[Math.min(i + per, ws.length) - 1].w + ')', ws.slice(i, i + per).map(zi), lv + '-p' + (i / per + 1));
+      });
+      ZT.forEach(function (t) { add('Chủ đề: ' + t.n, t.ids.filter(function (i) { return ZB[i]; }).map(function (i) { return zi(ZB[i]); })); });
     }
     window[key] = pre; CACHE[b.id] = groups; return groups;
   });
@@ -210,6 +223,8 @@ function alts(w) { return String(w).split(/\s*[,/;]\s*|\s+or\s+/).map(function (
 function norm(s, lang) { s = String(s || '').toLowerCase().replace(/[’‘`]/g, "'").replace(/[.!?。]+$/, '').replace(/\s+/g, ' ').trim(); return s; }
 function noAcc(s) { return s.normalize('NFD').replace(/[̀-ͯ]/g, ''); }
 function gapOf(it) { var m = /\{([^}]+)\}/.exec(it.ex || ''); return m ? { sent: it.ex.replace(/\{[^}]+\}/, '_____'), ans: m[1], full: it.ex.replace(/[{}]/g, '') } : null; }
+function toneless(s) { return noAcc(String(s || '').toLowerCase()).replace(/ü/g, 'v').replace(/[^a-z]/g, ''); }
+function zw(o) { return esc(o.w) + (o.lang === 'zh' && o.py ? '<small class="py">' + esc(o.py) + '</small>' : ''); }
 function hide(it, s) { var w = alts(it.w)[0]; return w ? String(s).split(w).join('…') : s; }
 function start() {
   if (!view.bs.length) return toast('Chọn bộ từ vựng trước nhé.');
@@ -259,16 +274,16 @@ function ask() {
   var lbl = { mcq1: 'Chọn nghĩa đúng của từ', mcq2: 'Chọn từ có nghĩa sau', mcq3: 'Chọn từ phù hợp điền vào chỗ trống', tf: 'Đúng hay sai?', match: 'Ghép mỗi từ với nghĩa đúng (chạm từ rồi chạm nghĩa)', es1: 'Tự luận – viết từ có nghĩa sau', es2: 'Tự luận – viết từ còn thiếu trong câu' }[q.ty];
   h += '<div class="qtype">' + lbl + '</div>';
   if (q.ty === 'mcq1' || q.ty === 'mcq2' || q.ty === 'mcq3') {
-    h += q.ty === 'mcq1' ? '<div class="qw ' + EX.lang + '">' + esc(it.w) + (it.pos ? ' <span class="pos">' + esc(it.pos) + '</span>' : '') + '</div>' : q.ty === 'mcq2' ? '<div class="qv">' + esc(it.vi) + '</div>' : '<div class="qs ' + EX.lang + '">' + esc(q.g.sent) + '</div>' + (it.exv ? '<p class="muted small center">' + esc(it.exv) + '</p>' : '');
-    h += '<div class="opts">' + q.opts.map(function (o, k) { return '<button class="opt ' + (q.f === 'w' ? EX.lang : '') + '" data-k="' + k + '"><span class="k">' + 'ABCD'[k] + '</span>' + esc(o[q.f]) + '</button>'; }).join('') + '</div>';
+    h += q.ty === 'mcq1' ? '<div class="qw ' + EX.lang + '">' + zw(it) + (it.pos ? ' <span class="pos">' + esc(it.pos) + '</span>' : '') + '</div>' : q.ty === 'mcq2' ? '<div class="qv">' + esc(it.vi) + '</div>' : '<div class="qs ' + EX.lang + '">' + esc(q.g.sent) + '</div>' + (it.exv ? '<p class="muted small center">' + esc(it.exv) + '</p>' : '');
+    h += '<div class="opts">' + q.opts.map(function (o, k) { return '<button class="opt ' + (q.f === 'w' ? EX.lang : '') + '" data-k="' + k + '"><span class="k">' + 'ABCD'[k] + '</span>' + (q.f === 'w' ? zw(o) : esc(o[q.f])) + '</button>'; }).join('') + '</div>';
   } else if (q.ty === 'tf') {
-    h += '<div class="qw ' + EX.lang + '">' + esc(it.w) + '</div><div class="muted center">có nghĩa là</div><div class="qv">“' + esc(q.shown.vi) + '”</div><div class="row"><button class="btn big tfb ok2" data-v="1" style="flex:1">✓ Đúng</button><button class="btn big tfb bad2" data-v="0" style="flex:1">✗ Sai</button></div>';
+    h += '<div class="qw ' + EX.lang + '">' + zw(it) + '</div><div class="muted center">có nghĩa là</div><div class="qv">“' + esc(q.shown.vi) + '”</div><div class="row"><button class="btn big tfb ok2" data-v="1" style="flex:1">✓ Đúng</button><button class="btn big tfb bad2" data-v="0" style="flex:1">✗ Sai</button></div>';
   } else if (q.ty === 'match') {
-    h += '<div class="match">' + shuffle(q.set).map(function (w, k) { return '<button class="mt ' + EX.lang + '" data-s="L" data-i="' + q.set.indexOf(w) + '" style="grid-column:1;grid-row:' + (k + 1) + '">' + esc(w.w) + '</button>'; }).join('') + q.right.map(function (w, k) { return '<button class="mt" data-s="R" data-i="' + q.set.indexOf(w) + '" style="grid-column:2;grid-row:' + (k + 1) + ';font-size:14px">' + esc(w.vi) + '</button>'; }).join('') + '</div><button class="btn pri big" id="sub" style="margin-top:12px">Nộp câu này</button>';
+    h += '<div class="match">' + shuffle(q.set).map(function (w, k) { return '<button class="mt ' + EX.lang + '" data-s="L" data-i="' + q.set.indexOf(w) + '" style="grid-column:1;grid-row:' + (k + 1) + '">' + zw(w) + '</button>'; }).join('') + q.right.map(function (w, k) { return '<button class="mt" data-s="R" data-i="' + q.set.indexOf(w) + '" style="grid-column:2;grid-row:' + (k + 1) + ';font-size:14px">' + esc(w.vi) + '</button>'; }).join('') + '</div><button class="btn pri big" id="sub" style="margin-top:12px">Nộp câu này</button>';
   } else {
     var first = alts(q.ty === 'es2' ? q.g.ans : it.w)[0] || '';
     h += q.ty === 'es1' ? '<div class="qv">' + esc(it.vi) + (it.pos ? ' <span class="pos">' + esc(it.pos) + '</span>' : '') + '</div>' : '<div class="qs ' + EX.lang + '">' + esc(q.g.sent) + '</div>' + (it.exv ? '<p class="muted small center">' + esc(it.exv) + '</p>' : '<p class="muted small center">Nghĩa: ' + esc(it.vi) + '</p>');
-    h += '<p class="small muted center">Gợi ý: bắt đầu bằng <b class="' + EX.lang + '">' + esc(first.charAt(0)) + '</b> · ' + (EX.lang === 'ko' ? first.length + ' âm tiết' : first.replace(/\s/g, '').length + ' chữ cái') + '</p>' +
+    h += '<p class="small muted center">Gợi ý: bắt đầu bằng <b class="' + EX.lang + '">' + esc(EX.lang === 'zh' ? (it.py || '').charAt(0) + '…' : first.charAt(0)) + '</b> · ' + (EX.lang === 'zh' ? first.length + ' chữ Hán · gõ <b>chữ Hán</b> hoặc <b>pinyin</b> (không cần dấu thanh)' : EX.lang === 'ko' ? first.length + ' âm tiết' : first.replace(/\s/g, '').length + ' chữ cái') + '</p>' +
       '<input class="in typebox ' + EX.lang + '" id="es" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Gõ câu trả lời…">' + (EX.lang === 'ko' ? '<div class="kb" id="kb"></div>' : '') + '<button class="btn pri big" id="sub" style="margin-top:10px">Nộp câu này</button>';
   }
   app.innerHTML = h + '</div>';
@@ -300,8 +315,8 @@ function ask() {
     var inp = $('#es'), keys = alts(q.ty === 'es2' ? q.g.ans : it.w).concat(q.ty === 'es2' ? alts(it.w) : []);
     if (EX.lang === 'ko') kbInit(inp);
     function check() {
-      var v = norm(inp.value), ok = keys.some(function (k) { return norm(k) === v; }), near = !ok && EX.lang === 'fr' && keys.some(function (k) { return noAcc(norm(k)) === noAcc(v); });
-      fin(ok ? 1 : near ? .5 : 0, inp.value.trim() || '(bỏ trống)', keys[0] + (near ? ' (sai dấu: được nửa điểm)' : ''));
+      var v = norm(inp.value), ok = keys.some(function (k) { return norm(k) === v; }) || (EX.lang === 'zh' && /[a-z]/i.test(v) && (it.py || '').split('/').some(function (p) { return toneless(p) === toneless(v); }) && (q.ty === 'es1' || q.g.ans === it.w)), near = !ok && EX.lang === 'fr' && keys.some(function (k) { return noAcc(norm(k)) === noAcc(v); });
+      fin(ok ? 1 : near ? .5 : 0, inp.value.trim() || '(bỏ trống)', keys[0] + (EX.lang === 'zh' && it.py ? ' [' + it.py + ']' : '') + (near ? ' (sai dấu: được nửa điểm)' : ''));
     }
     $('#sub').onclick = check; inp.onkeydown = function (e) { if (e.key === 'Enter') check(); };
     if (EX.lang !== 'ko') setTimeout(function () { try { inp.focus(); } catch (e) {} }, 100);
