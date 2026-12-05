@@ -137,7 +137,7 @@ function renderSetup() {
   drawScope();
 }
 function testURL(bs, g, t, n, title) { return location.origin + location.pathname + '?b=' + bs.join(',') + (g.length ? '&g=' + g.join(',') : '') + '&t=' + t + '&n=' + n + (title ? '&title=' + encodeURIComponent(title) : ''); }
-function copyText(u, msg) { (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { toast(msg || 'Đã sao chép!'); }, function () { prompt('Sao chép nội dung này:', u); }); }
+function copyText(u, msg) { (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { toast(msg || 'Đã sao chép!'); }, function () { var t = document.createElement('textarea'); t.value = u; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;top:0;left:0;opacity:0'; document.body.appendChild(t); t.select(); t.setSelectionRange(0, u.length); var ok = false; try { ok = document.execCommand('copy'); } catch (e) {} document.body.removeChild(t); if (ok) toast(msg || 'Đã sao chép!'); else prompt('Sao chép nội dung này:', u); }); }
 function drawScope() {
   var box = $('#scope');
   if (!view.bs.length) { box.innerHTML = '<h3>2. Phạm vi</h3><p class="muted small">Chọn bộ từ vựng ở trên trước.</p>'; return; }
@@ -323,6 +323,29 @@ function ask() {
     timer(check);
   }
 }
+
+/* ---------- Danh sách câu sai: sao chép gửi Zalo + bảng chép phạt ---------- */
+var WTXT = '', PTXT = '';
+function wWord(it) { return it.w + (it.py || (it.lang === 'ko' || it.lang === 'zh') && it.ipa ? ' [' + (it.py || it.ipa) + ']' : '') + (it.pos ? ' (' + it.pos + ')' : ''); }
+function wrongCard(wrong, r) {
+  var st = student || {}, seen = {}, words = [];
+  wrong.forEach(function (a) { (a.q.it ? [a.q.it] : (a.q.set || [])).forEach(function (it) { if (it && !seen[it.w]) { seen[it.w] = 1; words.push(it); } }); });
+  var head = '📝 MINI TEST TỪ VỰNG – ' + r.title + '\n👤 ' + (st.name || '') + ' · STT ' + (st.sid || '') + ' · Lớp ' + (st.cls || '') + ' · ' + (st.school || '') + '\n🕒 ' + r.at + ' · ' + r.mins + ' phút' + (r.viol ? ' · ⚠️ ' + r.viol + ' lần rời trang' : '') + '\n🎯 Điểm: ' + String(r.score).replace('.', ',') + '/10 (' + r.ok + '/' + r.n + ' câu đúng)';
+  var lines = wrong.map(function (a, k) { var q = a.q, i = EX.ans.indexOf(a) + 1; return k + 1 + '. Câu ' + i + ': ' + (q.it ? (q.g ? q.g.sent.replace(/\s+/g, ' ') : wWord(q.it)) : 'Ghép nối: ' + (q.set || []).map(function (x) { return x.w; }).join(', ')) + '\n   ✗ Em chọn: ' + (a.your || '(bỏ trống)') + '\n   ✓ Đáp án: ' + a.right; });
+  var pun = words.map(function (it, k) { return k + 1 + '. ' + wWord(it) + ' = ' + it.vi; });
+  WTXT = head + '\n\n' + (wrong.length ? '❌ CÁC CÂU SAI (' + wrong.length + '):\n' + lines.join('\n') + '\n\n✍️ TỪ CẦN CHÉP PHẠT (' + words.length + ' từ):\n' + pun.join('\n') : '✅ Không sai câu nào!');
+  PTXT = '✍️ TỪ CẦN CHÉP PHẠT – ' + (st.name || '') + ' – ' + r.title + '\n' + pun.join('\n');
+  if (!wrong.length) return '<div class="card"><h2>✅ Không sai câu nào!</h2><p class="small muted">Vẫn có thể gửi kết quả cho giáo viên.</p><button class="btn pri" id="cpres" style="width:100%">📋 Sao chép kết quả gửi Zalo</button></div>';
+  return '<div class="card"><h2>❌ Các câu sai &amp; từ cần chép phạt</h2>' +
+    '<p class="small muted">Bấm nút để sao chép, rồi mở Zalo dán (giữ ngón tay vào ô chat → Dán) gửi giáo viên.</p>' +
+    '<div class="row"><button class="btn pri" id="cpres" style="flex:1">📋 Sao chép kết quả + câu sai</button><button class="btn" id="cppun" style="flex:1">✍️ Chỉ sao chép từ chép phạt</button></div>' +
+    '<table class="pun"><tr><th>#</th><th>Từ</th><th>Nghĩa</th></tr>' + words.map(function (it, k) { return '<tr><td>' + (k + 1) + '</td><td class="' + (it.lang || '') + '"><b>' + esc(it.w) + '</b>' + (it.py || ((it.lang === 'ko' || it.lang === 'zh') && it.ipa) ? '<br><small>' + esc(it.py || it.ipa) + '</small>' : '') + (it.pos ? ' <small class="muted">(' + esc(it.pos) + ')</small>' : '') + '</td><td>' + esc(it.vi) + '</td></tr>'; }).join('') + '</table>' +
+    '<details style="margin-top:8px"><summary class="small">Xem nội dung sẽ gửi</summary><pre class="wtxt">' + esc(WTXT) + '</pre></details></div>';
+}
+function bindWrong() {
+  if ($('#cpres')) $('#cpres').onclick = function () { copyText(WTXT, 'Đã sao chép! Mở Zalo và dán gửi giáo viên nhé.'); };
+  if ($('#cppun')) $('#cppun').onclick = function () { copyText(PTXT, 'Đã sao chép danh sách từ chép phạt!'); };
+}
 function finish() {
   clearInterval(TM);
   var n = EX.Q.length, sum = EX.pts.reduce(function (a, b) { return a + b; }, 0), score = Math.round(sum / n * 100) / 10, ok = EX.pts.filter(function (p) { return p >= 1; }).length, mins = Math.round((Date.now() - EX.t0) / 6000) / 10;
@@ -332,8 +355,9 @@ function finish() {
   if (window.KT) { KT.ev('test', 'Mini test · ' + EX.title, score, { ok: ok, n: n, viol: EX.viol, mins: mins, nWrong: wrong.length, wrong: wrong.slice(0, 25).map(function (a) { return (a.q.it ? a.q.it.w : 'Ghép nối') + ' → ' + a.your; }) }); KT.sync(300); }
   app.innerHTML = '<div class="card center"><div class="muted">' + esc(EX.title) + '</div><div class="score">' + score.toLocaleString('vi-VN') + '<small>/10</small></div><h2>' + (score >= 9 ? '🏆 Xuất sắc!' : score >= 7 ? '👍 Khá tốt!' : score >= 5 ? '🙂 Đạt – cố thêm nhé!' : '📚 Cần ôn lại!') + '</h2><p>' + ok + '/' + n + ' câu đúng hoàn toàn · ' + mins + ' phút' + (EX.viol ? ' · <b style="color:var(--bad)">⚠️ ' + EX.viol + ' lần rời trang</b>' : '') + '</p>' +
     '<div class="row"><button class="btn pri" id="again" style="flex:1">🔀 Làm đề mới (trộn lại)</button><button class="btn" id="back" style="flex:1">Chọn bài khác</button></div></div>' +
+    wrongCard(wrong, { title: EX.title, score: score, ok: ok, n: n, at: at, mins: mins, viol: EX.viol }) +
     '<div class="card"><h2>🔎 Xem lại bài làm</h2>' + EX.ans.map(function (a, i) { var q = a.q; return '<div class="rv ' + (a.pt >= 1 ? 'ok' : a.pt > 0 ? 'half' : 'bad') + '"><b>Câu ' + (i + 1) + '.</b> ' + esc(q.it ? (q.g ? q.g.sent : q.ty === 'mcq2' || q.ty === 'es1' ? q.it.vi : q.it.w + (q.ty === 'tf' ? ' = “' + q.shown.vi + '”?' : '')) : 'Ghép nối 4 cặp') + '<br><span class="small">Bạn chọn: <b>' + esc(a.your) + '</b>' + (a.pt < 1 ? ' · Đáp án: <b>' + esc(a.right) + '</b>' : ' ✓') + '</span></div>'; }).join('') + '</div>';
-  EX = null;
+  EX = null; bindWrong();
   $('#again').onclick = start; $('#back').onclick = renderSetup;
 }
 /* ---------- Bàn phím Hangeul cho bộ tiếng Hàn ---------- */
