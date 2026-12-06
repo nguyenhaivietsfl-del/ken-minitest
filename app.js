@@ -387,7 +387,7 @@ function kbInit(ty) {
   setInterval(function () { if (getq().length && !EX) push(); }, 45000);
 })();
 window.KEN_GUARD = {
-  active: function () { return !!(EX && student && student.sid !== '__teacher__'); },
+  active: function () { return !!(EX && student); },
   record: function (kind) { if (EX) EX.viol++; if (window.KT) KT.ev('viol', kind, ''); return EX ? EX.viol : 1; }
 };
 $('#logo').onclick = function () { if (EX && !confirm('Thoát bài đang làm? Bài sẽ không được tính.')) return; clearInterval(TM); renderSetup(); };
