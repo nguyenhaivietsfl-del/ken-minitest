@@ -357,6 +357,7 @@ function finish() {
     '<div class="row"><button class="btn pri" id="again" style="flex:1">🔀 Làm đề mới (trộn lại)</button><button class="btn" id="back" style="flex:1">Chọn bài khác</button></div></div>' +
     wrongCard(wrong, { title: EX.title, score: score, ok: ok, n: n, at: at, mins: mins, viol: EX.viol }) +
     '<div class="card"><h2>🔎 Xem lại bài làm</h2>' + EX.ans.map(function (a, i) { var q = a.q; return '<div class="rv ' + (a.pt >= 1 ? 'ok' : a.pt > 0 ? 'half' : 'bad') + '"><b>Câu ' + (i + 1) + '.</b> ' + esc(q.it ? (q.g ? q.g.sent : q.ty === 'mcq2' || q.ty === 'es1' ? q.it.vi : q.it.w + (q.ty === 'tf' ? ' = “' + q.shown.vi + '”?' : '')) : 'Ghép nối 4 cặp') + '<br><span class="small">Bạn chọn: <b>' + esc(a.your) + '</b>' + (a.pt < 1 ? ' · Đáp án: <b>' + esc(a.right) + '</b>' : ' ✓') + '</span></div>'; }).join('') + '</div>';
+  if (window.KEN_PASS) { var pl = KEN_PASS.mount({ app: 'minitest', key: EX.title, title: 'Mini test · ' + EX.title, pct: score * 10, st: student }); if (pl) WTXT += '\n' + pl; }
   EX = null; bindWrong();
   $('#again').onclick = start; $('#back').onclick = renderSetup;
 }
