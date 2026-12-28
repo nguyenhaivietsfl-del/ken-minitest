@@ -7,6 +7,8 @@ var BANKS = [
   { id: 'd1', name: '📕 Destination B1', src: '/ken-ielts/destination/data/units.js', kind: 'units', g: 1, lang: 'en' },
   { id: 'd2', name: '📕 Destination B2', src: '/ken-ielts/destination/data/units.js', kind: 'units', g: 2, lang: 'en' },
   { id: 'd3', name: '📕 Destination C1 & C2', src: '/ken-ielts/destination/data/units.js', kind: 'units', g: 3, lang: 'en' },
+  { id: 'b2', name: '🚀 Booster B2', src: '/ken-ielts/booster/data/units.js', kind: 'units', g: 1, lang: 'en', bst: 1 },
+  { id: 'b3', name: '🚀 Booster C2', src: '/ken-ielts/booster/data/units.js', kind: 'units', g: 2, lang: 'en', bst: 1 },
   { id: 'ap', name: '🎯 APTIS C1', src: '/ken-ielts/aptis/tu-vung/data/units.js', kind: 'units', lang: 'en' },
   { id: 'pw', name: '🧭 IELTS Pathways', src: '/ken-ielts/pathways/data/units.js', kind: 'units', lang: 'en' },
   { id: 'gs', name: '🎒 Global Success 6–12', src: '/ken-ielts/school/data/units.js', kind: 'units', lang: 'en', gl: 'Lớp ' },
@@ -39,7 +41,21 @@ function loadBank(b) {
   return loadScript(b.src).then(function () {
     var D = window[key], groups = [];
     function add(label, items, key) { items.forEach(function (it) { it.lang = b.lang; }); if (items.length) groups.push({ id: b.id + ':' + groups.length, key: key || '', label: label, items: items }); }
-    if (b.kind === 'units') {
+    if (b.kind === 'units' && b.bst) {  /* Booster: theo Unit + theo đợt 5 ngày (khớp bài kiểm tra giấy) */
+      var bw = function (w) { return { w: clean(w.w).replace(/\s*\/\s*/g, '/'), vi: clean(String(w.vi || '').replace(/\s*\[1\]\s*/, '').replace(/\s*\[\d\]\s*/g, '; ')).replace(/\.$/, ''), pos: w.pos || '', ex: w.ex || '', ipa: w.ipa || '' }; };
+      var US = D.filter(function (u) { return u.g === b.g; }), days = [];
+      US.forEach(function (u) {
+        var it = []; (u.lessons || []).forEach(function (l) { days.push({ u: u.u, ws: l.words || [] }); (l.words || []).forEach(function (w) { it.push(bw(w)); }); });
+        days.push({ u: u.u, ws: [] });
+        add('Theo Unit · Unit ' + u.u, it, 'u' + u.u);
+      });
+      for (var di = 0, n = 1; di < days.length; di += 5) {
+        var ch = days.slice(di, di + 5), it2 = [], uu = [];
+        ch.forEach(function (d) { d.ws.forEach(function (w) { it2.push(bw(w)); }); if (d.ws.length && uu.indexOf(d.u) < 0) uu.push(d.u); });
+        if (!it2.length) continue;
+        add('Theo ngày · Bài ' + n + ': Ngày ' + (di + 1) + '–' + (di + ch.length) + ' (Unit ' + uu.join('–') + ')', it2, 'd' + n); n++;
+      }
+    } else if (b.kind === 'units') {
       D.filter(function (u) { return !b.g || u.g === b.g; }).forEach(function (u) {
         var it = []; (u.lessons || []).forEach(function (l) { (l.words || []).forEach(function (w) { it.push({ w: clean(w.w), vi: clean(w.vi), pos: w.pos || '', ex: w.ex || '', ipa: w.ipa || '' }); }); });
         add((b.g ? '' : (b.gl || 'Phần ') + u.g + ' · ') + 'Unit ' + u.u + ': ' + u.title + (u.vi ? ' – ' + u.vi : ''), it, u.g + '-' + u.u);
@@ -145,7 +161,7 @@ function drawScope() {
   Promise.all(view.bs.map(function (id) { return loadBank(bankOf(id)); })).then(function (GG) {
     var h = '<h3>2. Phạm vi kiểm tra – theo unit / chủ đề / bài <span class="small muted">(bộ nào không đánh dấu ô nào = lấy toàn bộ bộ đó)</span></h3>';
     view.bs.forEach(function (id, bi) {
-      var G = GG[bi], tot = G.reduce(function (s, g) { return s + g.items.length; }, 0), sel = view.g.filter(function (g) { return g.indexOf(id + ':') === 0; }).length;
+      var G = GG[bi], tot = (function () { var u = {}; G.forEach(function (g) { g.items.forEach(function (it) { u[String(it.w).toLowerCase()] = 1; }); }); return Object.keys(u).length; })(), sel = view.g.filter(function (g) { return g.indexOf(id + ':') === 0; }).length;
       h += '<details class="bk"' + (view.bs.length === 1 || sel ? ' open' : '') + '><summary><b>' + bankOf(id).name + '</b> <span class="small muted">· ' + (sel ? sel + ' phần đã chọn' : 'toàn bộ ' + tot + ' từ') + '</span></summary>' + (view.lock ? '' : '<div class="row small" style="margin:4px 0"><a href="#" data-all="' + id + '">Chọn tất cả</a> · <a href="#" data-none="' + id + '">Bỏ chọn</a> · <input class="in fl" data-f="' + id + '" placeholder="Lọc nhanh: unit, chủ đề…" style="flex:1;padding:6px 10px;font-size:13px"></div>') +
         '<div class="scope">' + G.map(function (g) { return '<label class="gl"><input type="checkbox" value="' + g.id + '"' + (view.g.indexOf(g.id) > -1 ? ' checked' : '') + (view.lock ? ' disabled' : '') + '> ' + esc(g.label) + ' <span class="muted small">(' + g.items.length + ')</span></label>'; }).join('') + '</div></details>';
     });
